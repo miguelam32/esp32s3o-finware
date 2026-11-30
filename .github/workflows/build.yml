@@ -76,19 +76,30 @@ jobs:
           path: /tmp/ccache
           key: ccache-${{ runner.os }}-idf6.0.3-${{ github.sha }}
 
-      - name: Reunir los 3 .bin
+      # Un solo .bin con TODO adentro: bootloader (0x0) + tabla (0x8000) + app (0x10000)
+      # Se flashea completo en 0x0. Los flags de flash (dio/40m/16MB) salen del sdkconfig.
+      - name: Generar yloveyou.bin
         run: |
+          . "$IDF_PATH/export.sh"
           mkdir -p finware
-          cp build/bootloader/bootloader.bin finware/
-          cp build/partition_table/partition-table.bin finware/
-          cp build/esp32s3o-finware.bin finware/
+          idf.py merge-bin -o "$PWD/finware/yloveyou.bin"
 
-      - name: Upload finware
+      - name: Verificar yloveyou.bin
+        run: |
+          . "$IDF_PATH/export.sh"
+          ls -l finware/yloveyou.bin
+          echo "Byte 0x0 (esperado: e9 = magic del bootloader):"
+          od -An -tx1 -N1 finware/yloveyou.bin
+          echo "Bytes en 0x8000 (esperado: aa 50 = magic de la tabla):"
+          od -An -tx1 -j 32768 -N2 finware/yloveyou.bin
+          echo "Tabla de particiones que quedo dentro:"
+          python "$IDF_PATH/components/partition_table/gen_esp32part.py" build/partition_table/partition-table.bin || true
+
+      - name: Upload yloveyou.bin
         uses: actions/upload-artifact@v6
         with:
-          name: finware
-          path: finware/
+          name: yloveyou
+          path: finware/yloveyou.bin
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
-
